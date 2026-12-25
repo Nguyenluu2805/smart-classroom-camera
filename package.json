@@ -1,0 +1,28 @@
+{
+  "name": "camera-thong-minh-quan-ly-lop-hoc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hệ thống web Camera thông minh quản lý lớp học - Tác giả: Lưu Xuân Hoàng Nguyên",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "ngrok": "powershell -ExecutionPolicy Bypass -File scripts/start-ngrok.ps1",
+    "test:unit": "node --test tests/geminiParser.test.mjs tests/sceneDetector.test.mjs",
+    "test:api": "node --test tests/api.test.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "next": "15.5.31",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.8",
+    "@types/node": "^22.15.29",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.8.3"
+  }
+}
