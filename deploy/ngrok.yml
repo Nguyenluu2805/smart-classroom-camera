@@ -1,0 +1,11 @@
+# Cấu hình ngrok v2 cho "Camera thông minh quản lý lớp học"
+# KHÔNG điền authtoken vào file này để tránh lộ token lên Git.
+# Chạy một lần: ngrok config add-authtoken <YOUR_TOKEN>
+# Khởi chạy tunnel: npm run ngrok  (hoặc: ngrok start classroom --config deploy/ngrok.yml)
+version: "2"
+tunnels:
+  classroom:
+    proto: http
+    addr: 3000
+    host_header: rewrite
+    inspect: true
