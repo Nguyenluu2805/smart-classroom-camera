@@ -1,4 +1,4 @@
-import type { AnalysisResult, CostProfile } from '@/types/classroom';
+import type { AnalysisResult, ConfidenceLevel, CostProfile } from '@/types/classroom';
 
 export const SCENE_CHANGE_THRESHOLD = 13; // % global MAD — responsive to real scene cuts even under similar lighting
 export const ZONE_DIFF_THRESHOLD = 14; // % MAD per zone in 4x3 grid
@@ -173,4 +173,68 @@ export function sampleFrameLuma(
     luma[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
   }
   return luma;
+}
+
+/**
+ * Evaluates frame brightness and contrast from the 64x36 grayscale luma buffer
+ * for zero-cost low-light / glare / flat-visibility detection (TC06).
+ */
+export function assessFrameLighting(luma: Uint8Array | null | undefined): {
+  brightness: number;
+  contrast: number;
+  quality: ConfidenceLevel;
+  note: string;
+} {
+  if (!luma || luma.length === 0) {
+    return { brightness: 128, contrast: 50, quality: 'high', note: '' };
+  }
+  let sum = 0;
+  for (let i = 0; i < luma.length; i++) sum += luma[i];
+  const mean = sum / luma.length;
+
+  let varSum = 0;
+  for (let i = 0; i < luma.length; i++) {
+    const d = luma[i] - mean;
+    varSum += d * d;
+  }
+  const std = Math.sqrt(varSum / luma.length);
+
+  if (mean < 48) {
+    return {
+      brightness: Math.round(mean),
+      contrast: Math.round(std),
+      quality: 'low',
+      note: 'Ánh sáng rất yếu / phòng tối, kết quả có thể sai số.',
+    };
+  }
+  if (mean > 222) {
+    return {
+      brightness: Math.round(mean),
+      contrast: Math.round(std),
+      quality: 'low',
+      note: 'Khung hình bị lóa / ngược sáng mạnh.',
+    };
+  }
+  if (std < 18) {
+    return {
+      brightness: Math.round(mean),
+      contrast: Math.round(std),
+      quality: 'low',
+      note: 'Độ tương phản thấp hoặc hình bị mờ / che khuất.',
+    };
+  }
+  if (mean < 72 || mean > 205 || std < 28) {
+    return {
+      brightness: Math.round(mean),
+      contrast: Math.round(std),
+      quality: 'medium',
+      note: 'Ánh sáng chưa tối ưu, nên kiểm tra lại góc đặt camera.',
+    };
+  }
+  return {
+    brightness: Math.round(mean),
+    contrast: Math.round(std),
+    quality: 'high',
+    note: '',
+  };
 }

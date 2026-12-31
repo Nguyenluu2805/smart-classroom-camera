@@ -9,8 +9,10 @@ import type {
   AppSettings,
   AuthUser,
   CameraMode,
+  ConfirmedViolations,
   DemoScenarioId,
   GeminiModelId,
+  LessonActivity,
   ManualCheckInput,
   ManualCheckRecord,
   MetricPoint,
@@ -38,6 +40,7 @@ import {
   drawDetectionsOverlay,
 } from '@/lib/canvasUtils';
 import {
+  assessFrameLighting,
   computeFrameDiffPercent,
   DEEP_SETTLE_MS,
   detectSceneChange,
@@ -48,6 +51,11 @@ import {
   shouldEscalateToDeepModel,
   UNCHANGED_FRAME_THRESHOLD,
 } from '@/lib/sceneDetector';
+import {
+  applyTemporalPersistence,
+  combineConfidence,
+  createPersistenceTracker,
+} from '@/lib/classroomAnalytics';
 import { HeaderBar } from '@/components/HeaderBar';
 import { CameraPanel } from '@/components/CameraPanel';
 import { MetricsPanel } from '@/components/MetricsPanel';
@@ -69,6 +77,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   sceneChangeFastTrack: true,
   costProfile: 'balanced',
   skipUnchangedFrames: true,
+  persistenceCycles: 2,
 };
 
 const QUICK_MODEL_ID: GeminiModelId = 'gemini-3.5-flash-lite';
@@ -111,6 +120,7 @@ export default function HomePage() {
   const lastDeepCallAtRef = useRef<number>(0);
   const lastSyncedAtRef = useRef<number>(0);
   const prevFocusRef = useRef<number | null>(null);
+  const persistenceTrackerRef = useRef(createPersistenceTracker());
   const frameTokenRef = useRef<number>(0);
   const quickAbortRef = useRef<AbortController | null>(null);
   const deepAbortRef = useRef<AbortController | null>(null);
@@ -160,6 +170,12 @@ export default function HomePage() {
   // Analysis data & session
   const [latestResult, setLatestResult] = useState<AnalysisResult | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
+  const [confirmedViolations, setConfirmedViolations] = useState<ConfirmedViolations | null>(null);
+  const [monitoringViolations, setMonitoringViolations] = useState<ConfirmedViolations | null>(null);
+  const [currentActivity, setCurrentActivity] = useState<LessonActivity>('lecture');
+  const currentActivityRef = useRef<LessonActivity>('lecture');
+  currentActivityRef.current = currentActivity;
   const [countdownSec, setCountdownSec] = useState<number | null>(null);
   const [isRequestInFlight, setIsRequestInFlight] = useState(false);
   const [analysisPhase, setAnalysisPhase] = useState<AnalysisPhase>('idle');
@@ -202,6 +218,7 @@ export default function HomePage() {
           sceneChangeFastTrack: parsed.sceneChangeFastTrack ?? true,
           costProfile: parsed.costProfile ?? 'balanced',
           skipUnchangedFrames: parsed.skipUnchangedFrames ?? true,
+          persistenceCycles: parsed.persistenceCycles ?? 2,
         }));
       }
 
@@ -449,6 +466,8 @@ export default function HomePage() {
       if (triggeredByScene) {
         abortInFlight();
       }
+      const scanStartedAt = Date.now();
+      const lighting = assessFrameLighting(sampledLuma);
       const myToken = ++frameTokenRef.current;
       lastMediaDimsRef.current = { w: deepFrame.width, h: deepFrame.height };
 
@@ -491,27 +510,55 @@ export default function HomePage() {
         if (!isRunningRef.current || myToken !== frameTokenRef.current) return;
         const now = Date.now();
         const nowIso = new Date(now).toISOString();
+        const latencyMs = Math.max(0, now - scanStartedAt);
         lastSyncedAtRef.current = now;
         prevFocusRef.current = result.focus_percent;
         if (isDeep) lastDeepCallAtRef.current = now;
 
-        const point: MetricPoint = {
+        // Combine AI confidence + Canvas lighting quality check (TC06)
+        const conf = combineConfidence(
+          result.confidence_level,
+          result.confidence_reason,
+          lighting
+        );
+
+        // Apply temporal persistence filter (Rule 2, TC04, TC05)
+        const persist = applyTemporalPersistence(
+          result,
+          persistenceTrackerRef.current,
+          curSettings.persistenceCycles
+        );
+        persistenceTrackerRef.current = persist.tracker;
+
+        const enriched: AnalysisResult = {
           ...result,
+          confidence_level: conf.level,
+          confidence_reason: conf.reason,
+        };
+
+        const point: MetricPoint = {
+          ...enriched,
           id: makeId('pt'),
           timestamp: nowIso,
           mode: curMode,
           source: curSource,
+          activity: currentActivityRef.current,
+          latencyMs,
+          confirmedViolations: persist.confirmed,
         };
 
-        setLatestResult(result);
+        setLatestResult(enriched);
         setLastUpdated(nowIso);
+        setLastLatencyMs(latencyMs);
+        setConfirmedViolations(persist.confirmed);
+        setMonitoringViolations(persist.monitoring);
         setErrorBanner(null);
         setAnalysisPhase(isDeep ? 'done_deep' : 'done_quick');
         setLatestStageLabel(label);
         setPoints((prev) => [...prev, point]);
         drawDetectionsOverlay(
           overlayCanvasRef.current,
-          result.detections,
+          enriched.detections,
           deepFrame.width,
           deepFrame.height,
           mirrored
@@ -1186,12 +1233,35 @@ export default function HomePage() {
     }
   }, [manualChecks, mode, points, sessionInfo, sessionStartedAt, settings.runMode, source, stopAll]);
 
+  const handleToggleFalsePositive = useCallback((pointId: string) => {
+    setPoints((prev) =>
+      prev.map((p) => (p.id === pointId ? { ...p, falsePositive: !p.falsePositive } : p))
+    );
+  }, []);
+
+  const handleUpdateTeacherNote = useCallback((sessionId: string, note: string) => {
+    setReportSession((prev) => (prev && prev.id === sessionId ? { ...prev, teacherNote: note } : prev));
+    setSavedSessions((prev) => {
+      const next = prev.map((s) => (s.id === sessionId ? { ...s, teacherNote: note } : s));
+      try {
+        window.localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const handleStartNewSession = useCallback(() => {
     clearOverlayCanvas(overlayCanvasRef.current);
     setPoints([]);
     setManualChecks([]);
     setLatestResult(null);
     setLastUpdated(null);
+    setLastLatencyMs(null);
+    setConfirmedViolations(null);
+    setMonitoringViolations(null);
+    persistenceTrackerRef.current = createPersistenceTracker();
     setLatestStageLabel(null);
     setAnalysisPhase('idle');
     setSessionStartedAt(null);
@@ -1264,6 +1334,8 @@ export default function HomePage() {
                 setMoreDrawerTab('session');
                 setMoreDrawerOpen(true);
               }}
+              currentActivity={currentActivity}
+              onActivityChange={setCurrentActivity}
               videoRef={videoRef}
               demoVideoRef={demoVideoRef}
               uploadVideoRef={uploadVideoRef}
@@ -1284,15 +1356,19 @@ export default function HomePage() {
               lastUpdated={lastUpdated}
               sampleCount={points.length}
               stageLabel={latestStageLabel}
+              lastLatencyMs={lastLatencyMs}
+              confirmedViolations={confirmedViolations}
+              monitoringViolations={monitoringViolations}
+              persistenceCycles={settings.persistenceCycles}
               isRefining={
-        analysisPhase === 'scene_change' ||
-        (isRequestInFlight &&
-          Boolean(
-            latestStageLabel?.includes('Đang phân tích kỹ') ||
-              latestStageLabel?.includes('Đang quét nhanh') ||
-              latestStageLabel?.includes('chờ ổn định')
-          ))
-      }
+                analysisPhase === 'scene_change' ||
+                (isRequestInFlight &&
+                  Boolean(
+                    latestStageLabel?.includes('Đang phân tích kỹ') ||
+                      latestStageLabel?.includes('Đang quét nhanh') ||
+                      latestStageLabel?.includes('chờ ổn định')
+                  ))
+              }
             />
           </div>
         </div>
@@ -1313,6 +1389,7 @@ export default function HomePage() {
         onSelectCameraDevice={handleSelectCameraDevice}
         onUploadFile={handleUploadFile}
         points={points}
+        onToggleFalsePositive={handleToggleFalsePositive}
         latest={latestResult}
         manualChecks={manualChecks}
         onAddManualCheck={handleAddManualCheck}
@@ -1330,6 +1407,7 @@ export default function HomePage() {
         session={reportSession}
         onClose={() => setReportSession(null)}
         onStartNewSession={handleStartNewSession}
+        onUpdateTeacherNote={handleUpdateTeacherNote}
       />
     </div>
   );

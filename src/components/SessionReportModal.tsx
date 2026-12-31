@@ -2,7 +2,12 @@
 
 import { Download, Printer, X } from 'lucide-react';
 import type { SessionRecord } from '@/types/classroom';
-import { getShiftMeta } from '@/types/classroom';
+import { getActivityLabel, getShiftMeta } from '@/types/classroom';
+import {
+  aggregatePointsByMinute,
+  computeMvpMetrics,
+  findLowFocusWindows,
+} from '@/lib/classroomAnalytics';
 import { BrandLogo } from './BrandLogo';
 import {
   computeSessionSummary,
@@ -17,16 +22,21 @@ interface SessionReportModalProps {
   session: SessionRecord | null;
   onClose: () => void;
   onStartNewSession: () => void;
+  onUpdateTeacherNote?: (sessionId: string, note: string) => void;
 }
 
 export function SessionReportModal({
   session,
   onClose,
   onStartNewSession,
+  onUpdateTeacherNote,
 }: SessionReportModalProps) {
   if (!session) return null;
 
   const summary = computeSessionSummary(session);
+  const mvp = computeMvpMetrics(session);
+  const minuteBuckets = aggregatePointsByMinute(session.points);
+  const lowWindows = findLowFocusWindows(minuteBuckets, 60);
   const shift = getShiftMeta(session.shiftCode);
   const mins = Math.floor(summary.durationSec / 60);
   const secs = summary.durationSec % 60;
@@ -161,10 +171,83 @@ export function SessionReportModal({
             </div>
           </div>
 
+          {/* 3 MVP Evaluation Metrics (Report Section 5) */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              3 chỉ số đánh giá MVP (theo báo cáo giai đoạn 3)
+            </h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                <div className="text-[10px] text-slate-500">Độ chính xác / Khớp xu hướng</div>
+                <div className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                  {mvp.trendMatchPct !== null ? `${mvp.trendMatchPct}%` : '—'}
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  {mvp.manualCheckCount > 0
+                    ? `${mvp.manualCheckCount} đối chiếu · MAE TT ±${mvp.maeFocus}%`
+                    : 'Chưa có đối chiếu thủ công'}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                <div className="text-[10px] text-slate-500">Độ trễ cập nhật TB</div>
+                <div className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                  {mvp.avgLatencyMs !== null ? `${(mvp.avgLatencyMs / 1000).toFixed(2)}s` : '—'}
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  Từ lúc chụp đến khi lên dashboard
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                <div className="text-[10px] text-slate-500">Tỷ lệ cảnh báo giả</div>
+                <div className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                  {mvp.falsePositiveRatePct !== null ? `${mvp.falsePositiveRatePct}%` : '—'}
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  {mvp.flaggedAlertCount > 0
+                    ? `${mvp.falsePositiveCount}/${mvp.flaggedAlertCount} cảnh báo đánh dấu giả`
+                    : 'Chưa phát sinh cảnh báo'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Low-focus sustained windows */}
+          {lowWindows.length > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+              <h3 className="mb-1.5 text-xs font-semibold text-amber-900">
+                Khoảng thời gian tập trung giảm (&lt; 60%)
+              </h3>
+              <ul className="space-y-1 text-[11px] text-amber-900">
+                {lowWindows.map((w, i) => (
+                  <li key={`${w.startLabel}-${i}`}>
+                    • <strong>{w.startLabel} – {w.endLabel}</strong> ({w.minutes} phút, thấp nhất{' '}
+                    <strong>{w.minFocus}%</strong>) · Hoạt động: {getActivityLabel(w.activity)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Chart */}
           <div>
             <h3 className="mb-2 text-xs font-semibold text-slate-800">Diễn biến tập trung theo thời gian</h3>
             <FocusChart points={session.points} height={170} />
+          </div>
+
+          {/* Lecturer Note */}
+          <div className="rounded-lg border border-slate-200 bg-white p-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-slate-800">
+                Ghi chú cuối buổi của giảng viên
+              </span>
+              <textarea
+                rows={2}
+                value={session.teacherNote ?? ''}
+                onChange={(e) => onUpdateTeacherNote?.(session.id, e.target.value)}
+                placeholder="Ví dụ: Phần giải thích thuật toán lúc 09:50 lớp giảm tập trung, buổi sau nên chèn ví dụ trực quan..."
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#334155] focus:outline-none"
+              />
+            </label>
           </div>
 
           {/* Manual Comparison */}

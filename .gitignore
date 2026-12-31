@@ -11,5 +11,6 @@ data/*.json.tmp
 .env.local
 .env*.local
 *.log
+deploy-*.zip
 .DS_Store
 Thumbs.db

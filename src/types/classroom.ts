@@ -154,16 +154,48 @@ export interface BoundingBoxDetection {
   kind: 'normal' | 'attention' | 'violation';
 }
 
+export type ConfidenceLevel = 'high' | 'medium' | 'low';
+
+export type LessonActivity = 'lecture' | 'qa' | 'discussion' | 'exercise' | 'break';
+
+export interface LessonActivityMeta {
+  id: LessonActivity;
+  label: string;
+}
+
+export const LESSON_ACTIVITIES: LessonActivityMeta[] = [
+  { id: 'lecture', label: 'Giảng bài' },
+  { id: 'qa', label: 'Hỏi đáp' },
+  { id: 'discussion', label: 'Thảo luận' },
+  { id: 'exercise', label: 'Bài tập' },
+  { id: 'break', label: 'Nghỉ ngắn' },
+];
+
+export function getActivityLabel(id?: LessonActivity): string {
+  return LESSON_ACTIVITIES.find((a) => a.id === id)?.label ?? 'Giảng bài';
+}
+
+export interface ConfirmedViolations {
+  phone: number;
+  sleeping: number;
+  talking: number;
+  leaving: number;
+}
+
 export interface AnalysisResult {
   present_count: number;
   focus_percent: number;
   facing_board_percent: number;
+  note_taking_count?: number;
+  interaction_count?: number;
   head_down_count: number;
   hand_raise_count: number;
   phone_count: number;
   sleeping_count: number;
   talking_count: number;
   leaving_seat_count: number;
+  confidence_level?: ConfidenceLevel;
+  confidence_reason?: string;
   summary: string;
   suggestion: string;
   detections: BoundingBoxDetection[];
@@ -174,6 +206,10 @@ export interface MetricPoint extends AnalysisResult {
   timestamp: string; // ISO string
   mode: CameraMode;
   source: SourceType;
+  activity?: LessonActivity;
+  latencyMs?: number;
+  falsePositive?: boolean;
+  confirmedViolations?: ConfirmedViolations;
 }
 
 export interface ManualCheckInput {
@@ -219,6 +255,7 @@ export interface SessionRecord {
   roomName: string;
   startedAt: string;
   endedAt: string | null;
+  teacherNote?: string;
   points: MetricPoint[];
   manualChecks: ManualCheckRecord[];
 }
@@ -284,6 +321,7 @@ export interface AppSettings {
   sceneChangeFastTrack: boolean;
   costProfile: CostProfile;
   skipUnchangedFrames: boolean;
+  persistenceCycles: number;
 }
 
 export interface AuthUser {

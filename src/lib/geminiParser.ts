@@ -31,7 +31,14 @@ QUY TẮC BẮT BUỘC:
   + Mỗi sinh viên thấy được trong khung hình (kể cả người ngồi sát cạnh hoặc khuất một phần phía sau người phía trước) phải có 1 phần tử riêng trong detections.
   + KHÔNG gộp 2 người vào chung 1 khung bao. KHÔNG tạo 2 khung bao trùng lặp cho cùng 1 người.
   + Đặt box_2d [ymin, xmin, ymax, xmax] thang 0-1000 ÔM SÁT đầu, vai và phần thân trên của người đó (không kéo rộng tràn sang bàn ghế hoặc người bên cạnh).
-- Nhãn label chỉ dùng cụm từ tiếng Việt ngắn: "Tập trung", "Cúi đầu", "Giơ tay", "Điện thoại", "Ngủ gật", "Nói chuyện", "Rời chỗ".
+- PHÂN BIỆT RÕ GHI BÀI VÀ MẤT TẬP TRUNG (RẤT QUAN TRỌNG):
+  + Sinh viên cúi xuống nhìn vở/cầm bút ghi chép/laptop học tập là ĐANG TẬP TRUNG -> đếm vào "note_taking_count" (KHÔNG tính vào mất tập trung hay ngủ gật), gắn nhãn "Ghi chép".
+  + Chỉ tính "sleeping_count" khi gục hẳn đầu xuống bàn/khoanh tay ngủ. Chỉ tính "head_down_count" khi cúi đầu xao nhãng không ghi bài.
+  + "interaction_count": tổng số lượt tương tác tích cực (giơ tay, đứng lên phát biểu, trao đổi thảo luận học tập).
+- ĐÁNH GIÁ ĐỘ TIN CẬY KHUNG HÌNH:
+  + "confidence_level": "high" (rõ nét), "medium" (hơi tối/xa/che một phần), hoặc "low" (quá tối, ngược sáng, mờ, che khuất nhiều người).
+  + "confidence_reason": ghi ngắn gọn lý do nếu không phải "high", để "" nếu "high".
+- Nhãn label chỉ dùng cụm từ tiếng Việt ngắn: "Tập trung", "Ghi chép", "Cúi đầu", "Giơ tay", "Điện thoại", "Ngủ gật", "Nói chuyện", "Rời chỗ".
 - Nhận xét ngắn (tối đa 1 câu tiếng Việt) và gợi ý hành động giảng dạy mang tính xây dựng (tối đa 1 câu, tuyệt đối không đề xuất kỷ luật, trừ điểm hay xếp hạng sinh viên).
 
 Hãy trả về đúng cấu trúc JSON sau:
@@ -39,12 +46,16 @@ Hãy trả về đúng cấu trúc JSON sau:
   "present_count": <số nguyên >= 0>,
   "focus_percent": <số 0-100>,
   "facing_board_percent": <số 0-100>,
+  "note_taking_count": <số nguyên >= 0>,
+  "interaction_count": <số nguyên >= 0>,
   "head_down_count": <số nguyên >= 0>,
   "hand_raise_count": <số nguyên >= 0>,
   "phone_count": <số nguyên >= 0>,
   "sleeping_count": <số nguyên >= 0>,
   "talking_count": <số nguyên >= 0>,
   "leaving_seat_count": <số nguyên >= 0>,
+  "confidence_level": "high",
+  "confidence_reason": "",
   "summary": "<nhận xét ngắn gọn 1 câu>",
   "suggestion": "<gợi ý hành động cho giảng viên 1 câu>",
   "detections": [
@@ -277,16 +288,28 @@ export function parseGeminiResponse(rawText: string): AnalysisResult {
       ? parsed.suggestion.trim().slice(0, 220)
       : 'Tiếp tục duy trì nhịp giảng dạy và tương tác với lớp.';
 
+  const handRaiseCount = toSafeInt(parsed.hand_raise_count, 0);
+  const interactionCount = Math.max(handRaiseCount, toSafeInt(parsed.interaction_count, handRaiseCount));
+  const rawConf = typeof parsed.confidence_level === 'string' ? parsed.confidence_level.toLowerCase().trim() : '';
+  const confidenceLevel =
+    rawConf === 'low' || rawConf === 'medium' || rawConf === 'high' ? rawConf : 'high';
+  const confidenceReason =
+    typeof parsed.confidence_reason === 'string' ? parsed.confidence_reason.trim().slice(0, 160) : '';
+
   return {
     present_count: presentCount,
     focus_percent: toSafePercent(parsed.focus_percent, 0),
     facing_board_percent: toSafePercent(parsed.facing_board_percent, 0),
+    note_taking_count: toSafeInt(parsed.note_taking_count, 0),
+    interaction_count: interactionCount,
     head_down_count: toSafeInt(parsed.head_down_count, 0),
-    hand_raise_count: toSafeInt(parsed.hand_raise_count, 0),
+    hand_raise_count: handRaiseCount,
     phone_count: toSafeInt(parsed.phone_count, 0),
     sleeping_count: toSafeInt(parsed.sleeping_count, 0),
     talking_count: toSafeInt(parsed.talking_count, 0),
     leaving_seat_count: toSafeInt(parsed.leaving_seat_count, 0),
+    confidence_level: confidenceLevel,
+    confidence_reason: confidenceReason,
     summary,
     suggestion,
     detections: dedupedDetections,

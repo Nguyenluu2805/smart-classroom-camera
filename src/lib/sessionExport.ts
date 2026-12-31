@@ -2,9 +2,11 @@ import type { ManualCheckRecord, SessionRecord } from '@/types/classroom';
 import {
   SOURCE_LABELS,
   DEMO_SCENARIO_LABELS,
+  getActivityLabel,
   getShiftMeta,
   isDemoSource,
 } from '@/types/classroom';
+import { computeMvpMetrics } from './classroomAnalytics';
 
 export function formatTimeVN(iso: string): string {
   try {
@@ -52,6 +54,11 @@ export function computeSessionSummary(session: SessionRecord) {
   const avgFocus = avg(pts.map((p) => p.focus_percent));
   const avgFacingBoard = avg(pts.map((p) => p.facing_board_percent));
 
+  const totalNoteTaking = pts.reduce((a, p) => a + (p.note_taking_count ?? 0), 0);
+  const totalInteraction = pts.reduce(
+    (a, p) => a + (p.interaction_count ?? p.hand_raise_count),
+    0
+  );
   const totalHeadDown = pts.reduce((a, p) => a + p.head_down_count, 0);
   const totalHandRaise = pts.reduce((a, p) => a + p.hand_raise_count, 0);
   const totalPhone = pts.reduce((a, p) => a + p.phone_count, 0);
@@ -87,6 +94,8 @@ export function computeSessionSummary(session: SessionRecord) {
     maxPresent,
     avgFocus,
     avgFacingBoard,
+    totalNoteTaking,
+    totalInteraction,
     totalHeadDown,
     totalHandRaise,
     totalPhone,
@@ -109,6 +118,7 @@ function escapeCsvCell(value: string | number | null | undefined): string {
 
 export function buildSessionCsv(session: SessionRecord): string {
   const summary = computeSessionSummary(session);
+  const mvp = computeMvpMetrics(session);
   const shift = getShiftMeta(session.shiftCode);
   const lines: string[] = [];
 
@@ -127,25 +137,37 @@ export function buildSessionCsv(session: SessionRecord): string {
   lines.push(`Hiện diện TB,${summary.avgPresent}`);
   lines.push(`Tập trung TB (%),${summary.avgFocus}`);
   lines.push(`Hướng mặt về bảng TB (%),${summary.avgFacingBoard}`);
+  lines.push(`Tổng lượt tương tác,${summary.totalInteraction}`);
   lines.push(`Tổng lượt điện thoại,${summary.totalPhone}`);
   lines.push(`Tổng lượt ngủ gật,${summary.totalSleeping}`);
   lines.push(`Tổng lượt nói chuyện riêng,${summary.totalTalking}`);
   lines.push(`Tổng lượt rời chỗ,${summary.totalLeaving}`);
   lines.push(`Tổng lượt vi phạm,${summary.totalViolations}`);
+  lines.push(`Độ trễ TB (ms),${mvp.avgLatencyMs ?? '—'}`);
+  lines.push(`Tỷ lệ cảnh báo giả (%),${mvp.falsePositiveRatePct ?? '—'}`);
+  if (session.teacherNote) {
+    lines.push(`Ghi chú giảng viên,${escapeCsvCell(session.teacherNote)}`);
+  }
   lines.push('');
 
   lines.push(
     [
       'Thời điểm',
+      'Hoạt động',
       'Hiện diện',
       'Tập trung (%)',
       'Hướng về bảng (%)',
+      'Ghi chép',
+      'Tương tác',
       'Cúi đầu',
       'Giơ tay',
       'Điện thoại',
       'Ngủ gật',
       'Nói chuyện riêng',
       'Rời chỗ',
+      'Độ tin cậy',
+      'Độ trễ (ms)',
+      'Báo giả',
       'Nhận xét',
       'Gợi ý',
     ].join(',')
@@ -155,15 +177,21 @@ export function buildSessionCsv(session: SessionRecord): string {
     lines.push(
       [
         escapeCsvCell(formatDateTimeVN(pt.timestamp)),
+        escapeCsvCell(getActivityLabel(pt.activity)),
         pt.present_count,
         pt.focus_percent,
         pt.facing_board_percent,
+        pt.note_taking_count ?? 0,
+        pt.interaction_count ?? pt.hand_raise_count,
         pt.head_down_count,
         pt.hand_raise_count,
         pt.phone_count,
         pt.sleeping_count,
         pt.talking_count,
         pt.leaving_seat_count,
+        escapeCsvCell(pt.confidence_level ?? 'high'),
+        pt.latencyMs ?? '',
+        pt.falsePositive ? 'Có' : 'Không',
         escapeCsvCell(pt.summary),
         escapeCsvCell(pt.suggestion),
       ].join(',')

@@ -41,6 +41,7 @@ import {
   CLASS_SHIFTS,
   COST_PROFILES,
   GEMINI_MODELS,
+  getActivityLabel,
   getShiftMeta,
 } from '@/types/classroom';
 import type { CameraDeviceInfo } from '@/hooks/useCamera';
@@ -65,6 +66,7 @@ interface MoreDrawerProps {
   onSelectCameraDevice: (deviceId: string) => void;
   onUploadFile: (file: File) => void;
   points: MetricPoint[];
+  onToggleFalsePositive: (pointId: string) => void;
   latest: AnalysisResult | null;
   manualChecks: ManualCheckRecord[];
   onAddManualCheck: (input: ManualCheckInput) => void;
@@ -95,6 +97,7 @@ export function MoreDrawer({
   onSelectCameraDevice,
   onUploadFile,
   points,
+  onToggleFalsePositive,
   latest,
   manualChecks,
   onAddManualCheck,
@@ -553,23 +556,45 @@ export function MoreDrawer({
                         <div
                           key={p.id}
                           className={`rounded-lg border p-2.5 text-xs ${
-                            vCount > 0
-                              ? 'border-amber-200 bg-amber-50/50'
-                              : 'border-slate-200 bg-white'
+                            p.falsePositive
+                              ? 'border-slate-300 bg-slate-50/80'
+                              : vCount > 0
+                                ? 'border-amber-200 bg-amber-50/50'
+                                : 'border-slate-200 bg-white'
                           }`}
                         >
-                          <div className="flex items-center justify-between font-medium text-slate-800">
-                            <span>{formatTimeVN(p.timestamp)}</span>
-                            <span className="text-[11px] text-slate-600">
-                              {p.present_count} người · {p.focus_percent}% tập trung
+                          <div className="flex flex-wrap items-center justify-between gap-1 font-medium text-slate-800">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{formatTimeVN(p.timestamp)}</span>
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                {getActivityLabel(p.activity)}
+                              </span>
+                            </span>
+                            <span className="text-[11px] text-slate-600 tabular-nums">
+                              {p.present_count} ng · {p.focus_percent}% TT
+                              {p.latencyMs ? ` · ${(p.latencyMs / 1000).toFixed(1)}s` : ''}
                             </span>
                           </div>
                           <p className="mt-1 text-[11px] text-slate-600">{p.summary}</p>
                           {vCount > 0 && (
-                            <p className="mt-1 text-[11px] font-medium text-red-700">
-                              Cảnh báo: ĐT {p.phone_count}, Ngủ {p.sleeping_count}, Nói chuyện{' '}
-                              {p.talking_count}, Rời chỗ {p.leaving_seat_count}
-                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[11px] font-medium text-red-700">
+                                ĐT {p.phone_count}, Ngủ {p.sleeping_count}, NC {p.talking_count}, RC{' '}
+                                {p.leaving_seat_count}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => onToggleFalsePositive(p.id)}
+                                data-testid={`fp-toggle-${p.id}`}
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
+                                  p.falsePositive
+                                    ? 'border-slate-400 bg-slate-200 text-slate-800'
+                                    : 'border-red-200 bg-white text-red-700 hover:bg-red-50'
+                                }`}
+                              >
+                                {p.falsePositive ? 'Đã đánh dấu: Báo giả' : 'Đúng / Đánh dấu báo giả'}
+                              </button>
+                            </div>
                           )}
                         </div>
                       );
@@ -1017,6 +1042,28 @@ export function MoreDrawer({
                     nhạy đa vùng 4×3 (&ge; 13%, cooldown 2.8s), xóa ngay khung bao cũ khi đổi cảnh để không bị lệch và quét nhanh tức thì.
                   </span>
                 </label>
+
+                <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="text-[11px] font-semibold text-slate-800">
+                    Ngưỡng xác nhận hành vi theo thời lượng (chống báo giả)
+                  </div>
+                  <div className="flex gap-1.5">
+                    {[1, 2, 3].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => onUpdateSettings({ persistenceCycles: n })}
+                        className={`flex-1 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                          settings.persistenceCycles === n
+                            ? 'border-[#334155] bg-[#334155] text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {n === 2 ? '2 chu kỳ (Khuyên dùng)' : `${n} chu kỳ`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Usage Guide & Author */}

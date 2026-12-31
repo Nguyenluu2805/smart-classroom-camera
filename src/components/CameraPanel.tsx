@@ -12,12 +12,18 @@ import {
   Video,
   VideoOff,
 } from 'lucide-react';
-import type { CameraMode, SessionContextInfo, SourceType } from '@/types/classroom';
+import type {
+  CameraMode,
+  LessonActivity,
+  SessionContextInfo,
+  SourceType,
+} from '@/types/classroom';
 import {
   DEMO_SCENARIO_LABELS,
   getDemoScenarioMeta,
   getShiftMeta,
   isDemoSource,
+  LESSON_ACTIVITIES,
   SOURCE_LABELS,
 } from '@/types/classroom';
 
@@ -36,6 +42,8 @@ interface CameraPanelProps {
   hasSessionData: boolean;
   sessionInfo: SessionContextInfo;
   onOpenSessionTab: () => void;
+  currentActivity: LessonActivity;
+  onActivityChange: (activity: LessonActivity) => void;
   videoRef: RefObject<HTMLVideoElement | null>;
   demoVideoRef: RefObject<HTMLVideoElement | null>;
   uploadVideoRef: RefObject<HTMLVideoElement | null>;
@@ -64,6 +72,8 @@ export function CameraPanel({
   hasSessionData,
   sessionInfo,
   onOpenSessionTab,
+  currentActivity,
+  onActivityChange,
   videoRef,
   demoVideoRef,
   uploadVideoRef,
@@ -127,7 +137,21 @@ export function CameraPanel({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            value={currentActivity}
+            onChange={(e) => onActivityChange(e.target.value as LessonActivity)}
+            data-testid="activity-select"
+            title="Hoạt động bài giảng hiện tại"
+            className="rounded-full border border-slate-200/90 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-slate-300 hover:bg-white focus:border-[#334155] focus:outline-none"
+          >
+            {LESSON_ACTIVITIES.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={onOpenSessionTab}
