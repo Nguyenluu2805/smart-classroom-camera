@@ -4,9 +4,11 @@ import {
   aggregatePointsByMinute,
   applyTemporalPersistence,
   combineConfidence,
+  compareWithPreviousSessions,
   computeMvpMetrics,
   createPersistenceTracker,
   findLowFocusWindows,
+  generateExecutiveSummary,
   getClassStatusSummary,
 } from '../src/lib/classroomAnalytics.ts';
 import { assessFrameLighting } from '../src/lib/sceneDetector.ts';
@@ -195,4 +197,128 @@ test('computeMvpMetrics computes accuracy trend match, avg latency, and false po
   assert.equal(mvp.falsePositiveCount, 1);
   assert.equal(mvp.falsePositiveRatePct, 50);
   assert.equal(mvp.trendMatchPct, 100);
+});
+
+test('generateExecutiveSummary produces 3 grounded sentences or honest empty message', () => {
+  const empty = {
+    id: 'empty',
+    mode: 'wide',
+    source: 'camera',
+    sessionDate: '2026-12-31',
+    shiftCode: 'CA1',
+    className: 'CNTT-K21',
+    subjectName: '',
+    roomName: '',
+    startedAt: '2026-12-31T08:00:00Z',
+    endedAt: null,
+    points: [],
+    manualChecks: [],
+  };
+  assert.equal(generateExecutiveSummary(empty).length, 1);
+  assert.match(generateExecutiveSummary(empty)[0], /chưa ghi nhận/);
+
+  const active = {
+    ...empty,
+    id: 's-act',
+    points: [
+      {
+        id: 'p1',
+        timestamp: '2026-12-31T08:00:00+07:00',
+        mode: 'wide',
+        source: 'camera',
+        present_count: 20,
+        focus_percent: 82,
+        facing_board_percent: 80,
+        interaction_count: 3,
+        head_down_count: 0,
+        hand_raise_count: 3,
+        phone_count: 0,
+        sleeping_count: 0,
+        talking_count: 0,
+        leaving_seat_count: 0,
+        summary: '',
+        suggestion: '',
+        detections: [],
+      },
+      {
+        id: 'p2',
+        timestamp: '2026-12-31T08:01:00+07:00',
+        mode: 'wide',
+        source: 'camera',
+        present_count: 22,
+        focus_percent: 48,
+        facing_board_percent: 50,
+        interaction_count: 1,
+        head_down_count: 2,
+        hand_raise_count: 1,
+        phone_count: 1,
+        sleeping_count: 0,
+        talking_count: 0,
+        leaving_seat_count: 0,
+        summary: '',
+        suggestion: '',
+        detections: [],
+      },
+    ],
+  };
+  const lines = generateExecutiveSummary(active);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /65%/);
+  assert.match(lines[1], /48%/);
+  assert.match(lines[2], /Gợi ý:/);
+});
+
+test('compareWithPreviousSessions prefers same class and computes exact deltas', () => {
+  const mkSess = (id, className, focus, handRaise, phone) => ({
+    id,
+    mode: 'wide',
+    source: 'camera',
+    sessionDate: '2026-12-31',
+    shiftCode: 'CA1',
+    className,
+    subjectName: '',
+    roomName: '',
+    startedAt: '2026-12-31T08:00:00Z',
+    endedAt: '2026-12-31T09:00:00Z',
+    points: [
+      {
+        id: `${id}-p1`,
+        timestamp: '2026-12-31T08:00:00Z',
+        mode: 'wide',
+        source: 'camera',
+        present_count: 15,
+        focus_percent: focus,
+        facing_board_percent: focus,
+        head_down_count: 0,
+        hand_raise_count: handRaise,
+        phone_count: phone,
+        sleeping_count: 0,
+        talking_count: 0,
+        leaving_seat_count: 0,
+        summary: '',
+        suggestion: '',
+        detections: [],
+      },
+    ],
+    manualChecks: [],
+  });
+
+  const cur = mkSess('cur', 'CNTT-K21A', 82, 5, 1);
+  const prevSame = mkSess('p1', ' cntt-k21a ', 72, 2, 3);
+  const prevOther = mkSess('p2', 'KT-K22', 40, 0, 10);
+
+  const cmpSame = compareWithPreviousSessions(cur, [cur, prevSame, prevOther]);
+  assert.ok(cmpSame);
+  assert.equal(cmpSame.scope, 'same_class');
+  assert.equal(cmpSame.previousCount, 1);
+  assert.equal(cmpSame.focusDelta, 10);
+  assert.equal(cmpSame.interactionDelta, 3);
+  assert.equal(cmpSame.violationDelta, -2);
+
+  const cmpAll = compareWithPreviousSessions(cur, [cur, prevOther]);
+  assert.ok(cmpAll);
+  assert.equal(cmpAll.scope, 'all_sessions');
+  assert.equal(cmpAll.focusDelta, 42);
+
+  assert.equal(compareWithPreviousSessions(cur, [cur]), null);
 });

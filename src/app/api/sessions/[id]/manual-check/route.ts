@@ -8,11 +8,11 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = getAuthUserFromRequest(req);
+  const user = await getAuthUserFromRequest(req);
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập.' }, { status: 401 });
 
   const { id } = await context.params;
-  const session = getSessionById(id);
+  const session = await getSessionById(id);
 
   if (!session) return NextResponse.json({ error: 'Không tìm thấy phiên.' }, { status: 404 });
   if (session.user_id !== user.id && user.role !== 'admin') {
@@ -24,7 +24,7 @@ export async function POST(
     const mcId = typeof body?.id === 'string' ? body.id : `mc_${Date.now()}`;
     const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
 
-    addManualCheck({
+    await addManualCheck({
       id: mcId,
       session_id: id,
       timestamp: typeof body?.timestamp === 'string' ? body.timestamp : new Date().toISOString(),

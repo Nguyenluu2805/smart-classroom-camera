@@ -5,8 +5,10 @@ import type { SessionRecord } from '@/types/classroom';
 import { getActivityLabel, getShiftMeta } from '@/types/classroom';
 import {
   aggregatePointsByMinute,
+  compareWithPreviousSessions,
   computeMvpMetrics,
   findLowFocusWindows,
+  generateExecutiveSummary,
 } from '@/lib/classroomAnalytics';
 import { BrandLogo } from './BrandLogo';
 import {
@@ -20,6 +22,7 @@ import { FocusChart } from './FocusChart';
 
 interface SessionReportModalProps {
   session: SessionRecord | null;
+  savedSessions?: SessionRecord[];
   onClose: () => void;
   onStartNewSession: () => void;
   onUpdateTeacherNote?: (sessionId: string, note: string) => void;
@@ -27,6 +30,7 @@ interface SessionReportModalProps {
 
 export function SessionReportModal({
   session,
+  savedSessions = [],
   onClose,
   onStartNewSession,
   onUpdateTeacherNote,
@@ -35,11 +39,15 @@ export function SessionReportModal({
 
   const summary = computeSessionSummary(session);
   const mvp = computeMvpMetrics(session);
+  const execSummary = generateExecutiveSummary(session);
+  const comparison = compareWithPreviousSessions(session, savedSessions);
   const minuteBuckets = aggregatePointsByMinute(session.points);
   const lowWindows = findLowFocusWindows(minuteBuckets, 60);
   const shift = getShiftMeta(session.shiftCode);
   const mins = Math.floor(summary.durationSec / 60);
   const secs = summary.durationSec % 60;
+  const formatDelta = (val: number, suffix = '') =>
+    val > 0 ? `+${val}${suffix}` : `${val}${suffix}`;
 
   return (
     <div
@@ -90,7 +98,10 @@ export function SessionReportModal({
                   Báo cáo Camera thông minh quản lý lớp học
                 </h1>
                 <p className="text-slate-500">
-                  Tác giả đề tài: <strong>Lưu Xuân Hoàng Nguyên</strong> · Không chứa API key và không chứa hình ảnh sinh viên.
+                  Tác giả đề tài: <strong>Lưu Xuân Hoàng Nguyên</strong> · Mã phiên:{' '}
+                  <code className="rounded bg-slate-100 px-1 py-0.5 text-[10px] font-medium text-slate-700">
+                    {session.id}
+                  </code>
                 </p>
               </div>
             </div>
@@ -170,6 +181,91 @@ export function SessionReportModal({
               Rời chỗ: <strong>{summary.totalLeaving}</strong>
             </div>
           </div>
+
+          {/* Executive Summary (Academic Profile) */}
+          <div
+            data-testid="executive-summary-card"
+            className="rounded-lg border border-slate-200 bg-slate-50/70 p-3"
+          >
+            <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              Tóm tắt điều hành buổi học
+            </h3>
+            <ul className="space-y-1 text-[11px] leading-relaxed text-slate-700">
+              {execSummary.map((line, i) => (
+                <li key={i}>• {line}</li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Multi-session Comparison */}
+          {comparison && (
+            <div
+              data-testid="session-comparison-card"
+              className="rounded-lg border border-slate-200 bg-white p-3"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  So sánh với {comparison.previousCount} buổi đã lưu trước đó
+                </h3>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                  {comparison.scope === 'same_class' ? 'Cùng lớp học' : 'Toàn bộ lịch sử'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+                  <div className="text-[10px] text-slate-500">Tập trung TB</div>
+                  <div
+                    className={`mt-0.5 text-sm font-bold tabular-nums ${
+                      comparison.focusDelta > 0
+                        ? 'text-emerald-700'
+                        : comparison.focusDelta < 0
+                          ? 'text-red-700'
+                          : 'text-slate-800'
+                    }`}
+                  >
+                    {formatDelta(comparison.focusDelta, '%')}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Trước đó: {comparison.prevAvgFocus}%
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+                  <div className="text-[10px] text-slate-500">Lượt tương tác</div>
+                  <div
+                    className={`mt-0.5 text-sm font-bold tabular-nums ${
+                      comparison.interactionDelta > 0
+                        ? 'text-emerald-700'
+                        : comparison.interactionDelta < 0
+                          ? 'text-amber-700'
+                          : 'text-slate-800'
+                    }`}
+                  >
+                    {formatDelta(comparison.interactionDelta)}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Trước đó: {comparison.prevTotalInteraction}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+                  <div className="text-[10px] text-slate-500">Lượt vi phạm</div>
+                  <div
+                    className={`mt-0.5 text-sm font-bold tabular-nums ${
+                      comparison.violationDelta < 0
+                        ? 'text-emerald-700'
+                        : comparison.violationDelta > 0
+                          ? 'text-red-700'
+                          : 'text-slate-800'
+                    }`}
+                  >
+                    {formatDelta(comparison.violationDelta)}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Trước đó: {comparison.prevTotalViolations}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 3 MVP Evaluation Metrics (Report Section 5) */}
           <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
@@ -322,8 +418,30 @@ export function SessionReportModal({
             </div>
           )}
 
+          {/* Academic Signature Footer */}
+          <div className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 text-[11px] text-slate-600">
+            <div className="space-y-6">
+              <div>
+                <div className="font-semibold text-slate-800">Giảng viên phụ trách</div>
+                <div className="text-[10px] text-slate-400">(Ký và ghi rõ họ tên)</div>
+              </div>
+              <div className="border-b border-dotted border-slate-300 pt-4" />
+            </div>
+            <div className="space-y-6 text-right">
+              <div>
+                <div className="font-semibold text-slate-800">Xác nhận hệ thống</div>
+                <div className="text-[10px] text-slate-400">
+                  Ngày xuất: {formatDateTimeVN(new Date().toISOString())}
+                </div>
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Tác giả đề tài: <strong>Lưu Xuân Hoàng Nguyên</strong> · Mã phiên: {session.id}
+              </div>
+            </div>
+          </div>
+
           <p className="border-t border-slate-200 pt-2 text-[10px] text-slate-400">
-            Lưu ý: Số liệu tổng hợp chỉ phục vụ cải thiện chất lượng giảng dạy, không dùng để kỷ luật, trừ điểm hay xếp hạng sinh viên.
+            Lưu ý: Báo cáo không chứa API key và không chứa hình ảnh sinh viên. Số liệu tổng hợp chỉ phục vụ cải thiện chất lượng giảng dạy, không dùng để kỷ luật, trừ điểm hay xếp hạng sinh viên.
           </p>
         </div>
 

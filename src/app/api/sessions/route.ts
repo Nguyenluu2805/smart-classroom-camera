@@ -6,18 +6,18 @@ import type { ShiftCode } from '@/types/classroom';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  const user = getAuthUserFromRequest(req);
+  const user = await getAuthUserFromRequest(req);
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập.' }, { status: 401 });
 
   const date = req.nextUrl.searchParams.get('date') || undefined;
   const shift = req.nextUrl.searchParams.get('shift') || undefined;
 
-  const rows = listSessionsForUser(user, { date, shift });
+  const rows = await listSessionsForUser(user, { date, shift });
   return NextResponse.json({ sessions: rows });
 }
 
 export async function POST(req: NextRequest) {
-  const user = getAuthUserFromRequest(req);
+  const user = await getAuthUserFromRequest(req);
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập.' }, { status: 401 });
 
   try {
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const id = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const startedAt = new Date().toISOString();
 
-    const created = createSession({
+    const created = await createSession({
       id,
       userId: user.id,
       mode,

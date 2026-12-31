@@ -1,4 +1,4 @@
-import type { ManualCheckRecord, SessionRecord } from '@/types/classroom';
+import type { ManualCheckRecord, SessionRecord, TestCaseRecord } from '@/types/classroom';
 import {
   SOURCE_LABELS,
   DEMO_SCENARIO_LABELS,
@@ -6,7 +6,11 @@ import {
   getShiftMeta,
   isDemoSource,
 } from '@/types/classroom';
-import { computeMvpMetrics } from './classroomAnalytics';
+import {
+  computeMvpMetrics,
+  generateExecutiveSummary,
+  type MvpEvaluationMetrics,
+} from './classroomAnalytics';
 
 export function formatTimeVN(iso: string): string {
   try {
@@ -148,6 +152,12 @@ export function buildSessionCsv(session: SessionRecord): string {
   if (session.teacherNote) {
     lines.push(`Ghi chú giảng viên,${escapeCsvCell(session.teacherNote)}`);
   }
+  const execSummary = generateExecutiveSummary(session);
+  lines.push('');
+  lines.push('TÓM TẮT ĐIỀU HÀNH BUỔI HỌC');
+  execSummary.forEach((line, idx) => {
+    lines.push(`${idx + 1},${escapeCsvCell(line)}`);
+  });
   lines.push('');
 
   lines.push(
@@ -243,6 +253,49 @@ export function downloadCsv(session: SessionRecord) {
   const stamp = new Date(session.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-');
   a.href = url;
   a.download = `bao-cao-lop-hoc-${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+const TEST_STATUS_LABEL: Record<TestCaseRecord['status'], string> = {
+  pending: 'Chưa thử',
+  pass: 'Đạt',
+  fail: 'Chưa đạt',
+};
+
+export function downloadTestCasesCsv(cases: TestCaseRecord[], mvp: MvpEvaluationMetrics) {
+  const lines: string[] = [];
+  lines.push('BẢNG KẾT QUẢ KIỂM CHỨNG TC01–TC07 - CAMERA THÔNG MINH QUẢN LÝ LỚP HỌC');
+  lines.push('Tác giả đề tài,Lưu Xuân Hoàng Nguyên');
+  lines.push(`Ngày xuất,${escapeCsvCell(formatDateTimeVN(new Date().toISOString()))}`);
+  lines.push(`Khớp xu hướng (%),${mvp.trendMatchPct ?? '—'}`);
+  lines.push(`MAE Tập trung (%),${mvp.maeFocus ?? '—'}`);
+  lines.push(`Độ trễ TB (ms),${mvp.avgLatencyMs ?? '—'}`);
+  lines.push(`Tỷ lệ cảnh báo giả (%),${mvp.falsePositiveRatePct ?? '—'}`);
+  lines.push('');
+  lines.push(['Mã TC', 'Kịch bản kiểm thử', 'Tiêu chí đạt', 'Trạng thái', 'Ghi chú thực nghiệm'].join(','));
+
+  for (const tc of cases) {
+    lines.push(
+      [
+        escapeCsvCell(tc.id),
+        escapeCsvCell(tc.title),
+        escapeCsvCell(tc.criteria),
+        escapeCsvCell(TEST_STATUS_LABEL[tc.status]),
+        escapeCsvCell(tc.note),
+      ].join(',')
+    );
+  }
+
+  const csv = '\uFEFF' + lines.join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `ket-qua-kiem-chung-TC01-TC07-${stamp}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

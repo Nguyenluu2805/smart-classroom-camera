@@ -48,6 +48,7 @@ export interface SessionContextInfo {
 }
 
 export type DemoScenarioId =
+  | 'demo_lesson_flow'
   | 'demo_focused'
   | 'demo_discussion'
   | 'demo_tired'
@@ -67,6 +68,14 @@ export interface DemoScenarioMeta {
 }
 
 export const DEMO_SCENARIOS: DemoScenarioMeta[] = [
+  {
+    id: 'demo_lesson_flow',
+    title: 'Tiết học liên hoàn (4 chặng)',
+    subtitle: 'Tập trung → Mệt mỏi → Vi phạm → Hỏi đáp & giơ tay.',
+    group: 'wide',
+    videoSrc: '/demo/lop-tiet-hoc-lien-hoan.mp4',
+    tone: 'info',
+  },
   {
     id: 'demo_focused',
     title: 'Lớp tập trung',
@@ -350,6 +359,7 @@ export interface ClassifiedError {
 
 export const SOURCE_LABELS: Record<SourceType, string> = {
   camera: 'Camera trực tiếp',
+  demo_lesson_flow: 'VIDEO DEMO MẪU',
   demo_focused: 'VIDEO DEMO MẪU',
   demo_discussion: 'VIDEO DEMO MẪU',
   demo_tired: 'VIDEO DEMO MẪU',
@@ -360,6 +370,7 @@ export const SOURCE_LABELS: Record<SourceType, string> = {
 };
 
 export const DEMO_SCENARIO_LABELS: Record<DemoScenarioId, string> = {
+  demo_lesson_flow: 'Tiết học liên hoàn (4 chặng)',
   demo_focused: 'Lớp tập trung',
   demo_discussion: 'Thảo luận & giơ tay',
   demo_tired: 'Lớp mệt mỏi cuối giờ',
@@ -380,4 +391,68 @@ export const GEMINI_MODELS: { id: GeminiModelId; label: string; note: string }[]
   { id: 'gemini-3.5-flash-lite', label: 'Mô hình Nhanh (Tiết kiệm)', note: 'Phản hồi rất nhanh, tiết kiệm chi phí' },
   { id: 'gemini-3.5-flash', label: 'Mô hình Cân bằng', note: 'Phân tích chi tiết cho góc rộng đông người' },
   { id: 'gemini-flash-latest', label: 'Mô hình Tự động (Mới nhất)', note: 'Tự động dùng phiên bản nhanh mới nhất' },
+];
+
+export type TestCaseId = 'TC01' | 'TC02' | 'TC03' | 'TC04' | 'TC05' | 'TC06' | 'TC07';
+
+export type TestCaseStatus = 'pending' | 'pass' | 'fail';
+
+export interface TestCaseRecord {
+  id: TestCaseId;
+  title: string;
+  criteria: string;
+  status: TestCaseStatus;
+  note: string;
+}
+
+export const DEFAULT_TEST_CASES: TestCaseRecord[] = [
+  {
+    id: 'TC01',
+    title: 'Lớp nhìn lên bảng trong 5 phút',
+    criteria: 'Tỷ lệ tập trung cao và ổn định, không cảnh báo giả.',
+    status: 'pending',
+    note: '',
+  },
+  {
+    id: 'TC02',
+    title: 'Sinh viên cúi xuống ghi bài',
+    criteria: 'Không bị tính là mất tập trung hàng loạt.',
+    status: 'pending',
+    note: '',
+  },
+  {
+    id: 'TC03',
+    title: 'Nhiều sinh viên giơ tay khi đặt câu hỏi',
+    criteria: 'Đếm được lượt giơ tay, mức tương tác tăng.',
+    status: 'pending',
+    note: '',
+  },
+  {
+    id: 'TC04',
+    title: 'Một số sinh viên dùng điện thoại kéo dài',
+    criteria: 'Phát hiện và tổng hợp đúng nhóm hành vi.',
+    status: 'pending',
+    note: '',
+  },
+  {
+    id: 'TC05',
+    title: 'Sinh viên ngủ gật, gục xuống bàn',
+    criteria: 'Ghi nhận sau ngưỡng thời gian, không báo ngay lập tức.',
+    status: 'pending',
+    note: '',
+  },
+  {
+    id: 'TC06',
+    title: 'Ánh sáng yếu, sinh viên ngồi xa, che khuất một phần',
+    criteria: 'Hệ thống báo độ tin cậy thấp thay vì kết luận sai.',
+    status: 'pending',
+    note: '',
+  },
+  {
+    id: 'TC07',
+    title: 'So sánh với quan sát thủ công của trợ giảng',
+    criteria: 'Chỉ số camera và quan sát thủ công cùng xu hướng.',
+    status: 'pending',
+    note: '',
+  },
 ];

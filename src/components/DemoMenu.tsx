@@ -49,6 +49,7 @@ function ScenarioIcon({ tone }: { tone: DemoScenarioMeta['tone'] }) {
 }
 
 const TEST_ID_MAP: Partial<Record<DemoScenarioId, string>> = {
+  demo_lesson_flow: 'demo-lesson-flow-btn',
   demo_focused: 'demo-focused-btn',
   demo_violation: 'demo-violation-btn',
   demo_discussion: 'demo-discussion-btn',

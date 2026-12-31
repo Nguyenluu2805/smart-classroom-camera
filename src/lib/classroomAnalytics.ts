@@ -339,3 +339,123 @@ export function computeMvpMetrics(session: SessionRecord): MvpEvaluationMetrics 
     falsePositiveRatePct,
   };
 }
+
+function getSessionCoreStats(session: SessionRecord) {
+  const pts = session.points;
+  const count = pts.length;
+  const avgFocus = count
+    ? Math.round(pts.reduce((s, p) => s + p.focus_percent, 0) / count)
+    : 0;
+  const avgPresent = count
+    ? Math.round(pts.reduce((s, p) => s + p.present_count, 0) / count)
+    : 0;
+  const maxPresent = count ? Math.max(...pts.map((p) => p.present_count)) : 0;
+  const totalInteraction = pts.reduce(
+    (s, p) => s + (p.interaction_count ?? p.hand_raise_count),
+    0
+  );
+  const totalViolations = pts.reduce(
+    (s, p) =>
+      s + p.phone_count + p.sleeping_count + p.talking_count + p.leaving_seat_count,
+    0
+  );
+  return { count, avgFocus, avgPresent, maxPresent, totalInteraction, totalViolations };
+}
+
+/**
+ * Generates a deterministic 3-line academic executive summary from real measured points.
+ * Never fabricates data and costs zero extra AI API calls.
+ */
+export function generateExecutiveSummary(session: SessionRecord): string[] {
+  const stats = getSessionCoreStats(session);
+  if (stats.count === 0) {
+    return ['Phiên học chưa ghi nhận mẫu phân tích nào nên chưa thể tạo tóm tắt tổng hợp.'];
+  }
+
+  const buckets = aggregatePointsByMinute(session.points);
+  const lowWindows = findLowFocusWindows(buckets, 60);
+  const mvp = computeMvpMetrics(session);
+
+  const focusAssessment =
+    stats.avgFocus >= 75
+      ? 'mức tập trung tích cực'
+      : stats.avgFocus >= 55
+        ? 'mức tập trung trung bình'
+        : 'mức tập trung thấp, cần tăng tương tác';
+
+  const line1 = `Buổi học ghi nhận ${stats.count} lượt phân tích với sĩ số trung bình ${stats.avgPresent} người (cao nhất ${stats.maxPresent}), tập trung trung bình đạt ${stats.avgFocus}% (${focusAssessment}).`;
+
+  const line2 =
+    lowWindows.length > 0
+      ? `Phát hiện ${lowWindows.length} khoảng giảm tập trung dưới 60% (đáng chú ý nhất: ${lowWindows[0].startLabel}–${lowWindows[0].endLabel}, thấp nhất ${lowWindows[0].minFocus}%), đồng thời ghi nhận ${stats.totalInteraction} lượt tương tác và ${stats.totalViolations} lượt hành vi mất tập trung.`
+      : `Không ghi nhận khoảng giảm tập trung kéo dài dưới 60%; lớp duy trì ${stats.totalInteraction} lượt tương tác và ${stats.totalViolations} lượt hành vi mất tập trung.`;
+
+  let line3 = '';
+  if (lowWindows.length > 0) {
+    line3 =
+      'Gợi ý: Giảng viên có thể chèn câu hỏi ngắn, thảo luận nhóm hoặc nghỉ giải lao 2–3 phút trước các khung giờ thường giảm tập trung.';
+  } else if (mvp.manualCheckCount > 0 && mvp.trendMatchPct !== null) {
+    line3 = `Kiểm chứng: Đối chiếu ${mvp.manualCheckCount} lượt thủ công đạt ${mvp.trendMatchPct}% khớp xu hướng (MAE tập trung ±${mvp.maeFocus}%), phù hợp làm tài liệu theo dõi cải thiện giảng dạy.`;
+  } else {
+    line3 =
+      'Gợi ý: Tiếp tục duy trì nhịp giảng hiện tại và thực hiện thêm đối chiếu thủ công để tăng độ tin cậy cho báo cáo học thuật.';
+  }
+
+  return [line1, line2, line3];
+}
+
+export interface SessionComparison {
+  scope: 'same_class' | 'all_sessions';
+  previousCount: number;
+  prevAvgFocus: number;
+  focusDelta: number;
+  prevTotalInteraction: number;
+  interactionDelta: number;
+  prevTotalViolations: number;
+  violationDelta: number;
+}
+
+/**
+ * Compares the current session against earlier saved sessions.
+ * Prefers sessions matching the same className (case-insensitive); falls back to all earlier sessions.
+ */
+export function compareWithPreviousSessions(
+  session: SessionRecord,
+  savedSessions: SessionRecord[]
+): SessionComparison | null {
+  const candidates = savedSessions.filter(
+    (s) => s.id !== session.id && s.points.length > 0
+  );
+  if (candidates.length === 0) return null;
+
+  const targetClass = session.className.trim().toLowerCase();
+  const sameClass = targetClass
+    ? candidates.filter((s) => s.className.trim().toLowerCase() === targetClass)
+    : [];
+
+  const pool = sameClass.length > 0 ? sameClass : candidates;
+  const scope: SessionComparison['scope'] = sameClass.length > 0 ? 'same_class' : 'all_sessions';
+
+  const cur = getSessionCoreStats(session);
+  const prevStats = pool.map(getSessionCoreStats);
+  const n = prevStats.length;
+
+  const prevAvgFocus = Math.round(prevStats.reduce((s, p) => s + p.avgFocus, 0) / n);
+  const prevTotalInteraction = Math.round(
+    prevStats.reduce((s, p) => s + p.totalInteraction, 0) / n
+  );
+  const prevTotalViolations = Math.round(
+    prevStats.reduce((s, p) => s + p.totalViolations, 0) / n
+  );
+
+  return {
+    scope,
+    previousCount: n,
+    prevAvgFocus,
+    focusDelta: cur.avgFocus - prevAvgFocus,
+    prevTotalInteraction,
+    interactionDelta: cur.totalInteraction - prevTotalInteraction,
+    prevTotalViolations,
+    violationDelta: cur.totalViolations - prevTotalViolations,
+  };
+}

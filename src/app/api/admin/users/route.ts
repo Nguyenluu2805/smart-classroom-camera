@@ -5,17 +5,17 @@ import { createUser, findUserByUsername, listUsers } from '@/lib/db';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  const user = getAuthUserFromRequest(req);
+  const user = await getAuthUserFromRequest(req);
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập.' }, { status: 401 });
   if (user.role !== 'admin') {
     return NextResponse.json({ error: 'Chỉ quản trị viên mới có quyền truy cập.' }, { status: 403 });
   }
 
-  return NextResponse.json({ users: listUsers() });
+  return NextResponse.json({ users: await listUsers() });
 }
 
 export async function POST(req: NextRequest) {
-  const user = getAuthUserFromRequest(req);
+  const user = await getAuthUserFromRequest(req);
   if (!user) return NextResponse.json({ error: 'Chưa đăng nhập.' }, { status: 401 });
   if (user.role !== 'admin') {
     return NextResponse.json({ error: 'Chỉ quản trị viên mới có quyền tạo tài khoản.' }, { status: 403 });
@@ -35,11 +35,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (findUserByUsername(username)) {
+    if (await findUserByUsername(username)) {
       return NextResponse.json({ error: 'Tên đăng nhập đã tồn tại.' }, { status: 409 });
     }
 
-    const created = createUser({ username, displayName, role, password });
+    const created = await createUser({ username, displayName, role, password });
     return NextResponse.json(
       {
         user: {

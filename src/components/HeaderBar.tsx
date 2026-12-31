@@ -1,6 +1,6 @@
 'use client';
 
-import { MoreHorizontal, PlayCircle } from 'lucide-react';
+import { Monitor, MoreHorizontal, PlayCircle } from 'lucide-react';
 import type { DemoScenarioId, SystemStatus } from '@/types/classroom';
 import { STATUS_LABELS } from '@/types/classroom';
 import { BrandLogo } from './BrandLogo';
@@ -13,6 +13,7 @@ interface HeaderBarProps {
   onCloseDemoMenu: () => void;
   onSelectDemo: (scenario: DemoScenarioId) => void;
   onOpenMore: () => void;
+  onOpenGlance: () => void;
   activeDemo: DemoScenarioId | null;
 }
 
@@ -37,6 +38,7 @@ export function HeaderBar({
   onCloseDemoMenu,
   onSelectDemo,
   onOpenMore,
+  onOpenGlance,
   activeDemo,
 }: HeaderBarProps) {
   return (
@@ -59,6 +61,17 @@ export function HeaderBar({
         </div>
 
         <div className="relative flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenGlance}
+            data-testid="glance-mode-btn"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-slate-300 hover:bg-slate-50"
+            title="Chế độ theo dõi từ xa cho giảng viên"
+          >
+            <Monitor className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Từ xa</span>
+          </button>
+
           <button
             type="button"
             onClick={onToggleDemoMenu}

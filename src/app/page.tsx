@@ -61,6 +61,7 @@ import { CameraPanel } from '@/components/CameraPanel';
 import { MetricsPanel } from '@/components/MetricsPanel';
 import { MoreDrawer } from '@/components/MoreDrawer';
 import { SessionReportModal } from '@/components/SessionReportModal';
+import { GlanceModeModal } from '@/components/GlanceModeModal';
 
 const STORAGE_KEY_API = 'smart_classroom_gemini_api_key_v1';
 const STORAGE_KEY_SETTINGS = 'smart_classroom_settings_v1';
@@ -137,6 +138,7 @@ export default function HomePage() {
   const [isAnalyzingActive, setIsAnalyzingActive] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
+  const [glanceOpen, setGlanceOpen] = useState(false);
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
   const [moreDrawerTab, setMoreDrawerTab] = useState<
     'session' | 'device' | 'chart' | 'manual' | 'settings'
@@ -1288,6 +1290,7 @@ export default function HomePage() {
           setMoreDrawerTab('session');
           setMoreDrawerOpen(true);
         }}
+        onOpenGlance={() => setGlanceOpen(true)}
         activeDemo={activeDemo}
       />
 
@@ -1405,9 +1408,21 @@ export default function HomePage() {
 
       <SessionReportModal
         session={reportSession}
+        savedSessions={savedSessions}
         onClose={() => setReportSession(null)}
         onStartNewSession={handleStartNewSession}
         onUpdateTeacherNote={handleUpdateTeacherNote}
+      />
+
+      <GlanceModeModal
+        open={glanceOpen}
+        onClose={() => setGlanceOpen(false)}
+        latest={latestResult}
+        points={points}
+        confirmedViolations={confirmedViolations}
+        status={status}
+        sessionInfo={sessionInfo}
+        lastUpdated={lastUpdated}
       />
     </div>
   );

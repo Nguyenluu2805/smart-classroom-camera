@@ -20,7 +20,7 @@ const ALLOWED_MODELS: GeminiModelId[] = [
 ];
 
 export async function POST(req: NextRequest) {
-  const user = getAuthUserFromRequest(req);
+  const user = await getAuthUserFromRequest(req);
   if (!user) {
     return NextResponse.json(
       { error: 'Cần đăng nhập để sử dụng chế độ máy chủ.' },
@@ -121,10 +121,10 @@ export async function POST(req: NextRequest) {
 
     // Save ONLY aggregate metrics from the verified deep/single pass (never the imageBase64 frame or quick draft!)
     if (sessionId && stage === 'deep') {
-      const session = getSessionById(sessionId);
+      const session = await getSessionById(sessionId);
       if (session && (session.user_id === user.id || user.role === 'admin')) {
         const ptId = `pt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        addMetricPoint({
+        await addMetricPoint({
           id: ptId,
           session_id: sessionId,
           timestamp: new Date().toISOString(),

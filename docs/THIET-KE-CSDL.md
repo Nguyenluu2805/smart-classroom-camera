@@ -118,5 +118,5 @@ Hệ thống tự chọn ca học phù hợp với đồng hồ hiện tại và
 
 ## 5. Chế độ lưu trữ thực tế
 - **Bản Cá nhân (không cần backend)**: lịch sử từng ca/buổi học được lưu trong `localStorage` của trình duyệt (`smart_classroom_sessions_v1`, tối đa 50 buổi gần nhất).
-- **Bản Máy chủ (dev / chạy nội bộ)**: triển khai đầy đủ 6 thực thể trên tại [src/lib/db.ts](file:///d:/AI_camera/src/lib/db.ts) lưu nguyên tử ra `data/classroom-store.json` (tương thích Node 20/22/24).
-- **Triển khai quy mô nhà trường (Production Cloud)**: nạp trực tiếp [db/schema.sql](file:///d:/AI_camera/db/schema.sql) vào **PostgreSQL** (ví dụ Netlify Database, Neon hoặc Supabase) rồi thay lớp truy xuất trong `src/lib/db.ts` bằng `pg` hoặc Drizzle ORM. Không cần đổi API route hay giao diện.
+- **Bản Máy chủ (PostgreSQL tự động khi có biến môi trường)**: [src/lib/db.ts](file:///d:/AI_camera/src/lib/db.ts) tự động phát hiện `NETLIFY_DB_URL` hoặc `DATABASE_URL`, khởi tạo schema 6 bảng khớp [db/schema.sql](file:///d:/AI_camera/db/schema.sql), seed ca học `CA1–CA5` và lưu bền vững trên Cloud PostgreSQL (Neon / Supabase / Netlify Database).
+- **Fallback cục bộ (khi chưa cấu hình Postgres)**: khi `NETLIFY_DB_URL` và `DATABASE_URL` đều trống, hệ thống tự chuyển sang lưu nguyên tử tại `data/classroom-store.json` (hoặc `/tmp/smart-classroom-data/classroom-store.json` trên serverless) với cùng API bất đồng bộ. Endpoint `GET /api/shifts` trả thêm trường `"storage": "postgres" | "json"` để kiểm chứng trạng thái thực tế.

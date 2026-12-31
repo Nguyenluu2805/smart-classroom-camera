@@ -36,18 +36,30 @@ import type {
   SessionContextInfo,
   SessionRecord,
   ShiftCode,
+  TestCaseId,
+  TestCaseRecord,
+  TestCaseStatus,
 } from '@/types/classroom';
 import {
   CLASS_SHIFTS,
   COST_PROFILES,
+  DEFAULT_TEST_CASES,
   GEMINI_MODELS,
   getActivityLabel,
   getShiftMeta,
 } from '@/types/classroom';
 import type { CameraDeviceInfo } from '@/hooks/useCamera';
+import { computeMvpMetrics } from '@/lib/classroomAnalytics';
 import { testGeminiApiKey } from '@/lib/geminiClient';
-import { computeSessionSummary, downloadCsv, formatTimeVN } from '@/lib/sessionExport';
+import {
+  computeSessionSummary,
+  downloadCsv,
+  downloadTestCasesCsv,
+  formatTimeVN,
+} from '@/lib/sessionExport';
 import { FocusChart } from './FocusChart';
+
+const STORAGE_KEY_TC_CHECKLIST = 'smart_classroom_tc_checklist_v1';
 
 type DrawerTab = 'session' | 'device' | 'chart' | 'manual' | 'settings';
 
@@ -142,6 +154,65 @@ export function MoreDrawer({
     note: '',
   });
   const [manualMsg, setManualMsg] = useState<string | null>(null);
+
+  // TC01–TC07 verification checklist (persisted in localStorage)
+  const [testCases, setTestCases] = useState<TestCaseRecord[]>(DEFAULT_TEST_CASES);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY_TC_CHECKLIST);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<TestCaseRecord>[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setTestCases(
+            DEFAULT_TEST_CASES.map((def) => {
+              const found = parsed.find((x) => x.id === def.id);
+              return found
+                ? {
+                    ...def,
+                    status:
+                      found.status === 'pass' || found.status === 'fail' ? found.status : 'pending',
+                    note: typeof found.note === 'string' ? found.note : '',
+                  }
+                : def;
+            })
+          );
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const persistTestCases = (next: TestCaseRecord[]) => {
+    setTestCases(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY_TC_CHECKLIST, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleUpdateTestCase = (
+    id: TestCaseId,
+    patch: Partial<Pick<TestCaseRecord, 'status' | 'note'>>
+  ) => {
+    persistTestCases(testCases.map((tc) => (tc.id === id ? { ...tc, ...patch } : tc)));
+  };
+
+  const liveMvp = computeMvpMetrics({
+    id: 'live',
+    mode: 'wide',
+    source: 'camera',
+    sessionDate: sessionInfo.sessionDate,
+    shiftCode: sessionInfo.shiftCode,
+    className: sessionInfo.className,
+    subjectName: sessionInfo.subjectName,
+    roomName: sessionInfo.roomName,
+    startedAt: '',
+    endedAt: null,
+    points,
+    manualChecks,
+  });
 
   // Server login form
   const [username, setUsername] = useState('');
@@ -508,7 +579,8 @@ export function MoreDrawer({
               <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
                 <h4 className="font-semibold text-slate-800">Nguồn và giấy phép video demo mẫu</h4>
                 <p>
-                  6 video mẫu không rung (gồm cả góc toàn lớp và cam chính diện):{' '}
+                  7 video mẫu không rung (gồm cả kịch bản liên hoàn 4 chặng, góc toàn lớp và cam chính diện):{' '}
+                  <code className="rounded bg-slate-200/70 px-1">lop-tiet-hoc-lien-hoan.mp4</code>,{' '}
                   <code className="rounded bg-slate-200/70 px-1">lop-tap-trung.mp4</code>,{' '}
                   <code className="rounded bg-slate-200/70 px-1">lop-thao-luan.mp4</code>,{' '}
                   <code className="rounded bg-slate-200/70 px-1">lop-met-moi.mp4</code>,{' '}
@@ -702,6 +774,121 @@ export function MoreDrawer({
                   </div>
                 </div>
               )}
+              {/* TC01–TC07 Verification Checklist (Stage 3 Report) */}
+              <div
+                data-testid="tc-checklist-section"
+                className="space-y-3 border-t border-slate-200 pt-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Bảng kiểm chứng TC01–TC07
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Theo Báo cáo Giai đoạn 3 · Tự động lưu trên trình duyệt.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => downloadTestCasesCsv(testCases, liveMvp)}
+                      data-testid="export-tc-csv-btn"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#334155] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#1e293b]"
+                    >
+                      <Download className="h-3 w-3" />
+                      Xuất CSV TC01–TC07
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => persistTestCases(DEFAULT_TEST_CASES)}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      Đặt lại
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live MVP metrics summary */}
+                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2 text-center text-[11px]">
+                  <div>
+                    <div className="text-[10px] text-slate-500">Khớp xu hướng</div>
+                    <div className="font-bold text-slate-900 tabular-nums">
+                      {liveMvp.trendMatchPct !== null ? `${liveMvp.trendMatchPct}%` : '—'}
+                    </div>
+                  </div>
+                  <div className="border-x border-slate-200">
+                    <div className="text-[10px] text-slate-500">Độ trễ TB</div>
+                    <div className="font-bold text-slate-900 tabular-nums">
+                      {liveMvp.avgLatencyMs !== null
+                        ? `${(liveMvp.avgLatencyMs / 1000).toFixed(2)}s`
+                        : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-slate-500">Tỷ lệ báo giả</div>
+                    <div className="font-bold text-slate-900 tabular-nums">
+                      {liveMvp.falsePositiveRatePct !== null
+                        ? `${liveMvp.falsePositiveRatePct}%`
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 7 test case rows */}
+                <div className="space-y-2">
+                  {testCases.map((tc) => (
+                    <div
+                      key={tc.id}
+                      className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 text-[11px]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900">
+                            <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-[#334155]">
+                              {tc.id}
+                            </span>
+                            {tc.title}
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-slate-500">{tc.criteria}</div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            ['pending', 'Chưa thử'],
+                            ['pass', 'Đạt'],
+                            ['fail', 'Chưa đạt'],
+                          ] as Array<[TestCaseStatus, string]>
+                        ).map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => handleUpdateTestCase(tc.id, { status: val })}
+                            className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                              tc.status === val
+                                ? val === 'pass'
+                                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                                  : val === 'fail'
+                                    ? 'border-red-600 bg-red-600 text-white'
+                                    : 'border-[#334155] bg-[#334155] text-white'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        value={tc.note}
+                        onChange={(e) => handleUpdateTestCase(tc.id, { note: e.target.value })}
+                        placeholder="Ghi chú kết quả thực nghiệm..."
+                        className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] text-slate-800 focus:border-[#334155] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </>
           )}
 

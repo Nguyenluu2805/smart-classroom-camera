@@ -66,8 +66,8 @@ export function verifySessionToken(token: string | undefined | null): TokenPaylo
   }
 }
 
-function loadUserById(userId: number): AuthUser | null {
-  const row = findUserById(userId);
+async function loadUserById(userId: number): Promise<AuthUser | null> {
+  const row = await findUserById(userId);
   if (!row) return null;
   return {
     id: row.id,
@@ -77,11 +77,11 @@ function loadUserById(userId: number): AuthUser | null {
   };
 }
 
-export function getAuthUserFromRequest(req: NextRequest): AuthUser | null {
+export async function getAuthUserFromRequest(req: NextRequest): Promise<AuthUser | null> {
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const payload = verifySessionToken(token);
   if (!payload) return null;
-  return loadUserById(payload.uid);
+  return await loadUserById(payload.uid);
 }
 
 export async function getAuthUserFromServerCookies(): Promise<AuthUser | null> {
@@ -89,7 +89,7 @@ export async function getAuthUserFromServerCookies(): Promise<AuthUser | null> {
   const token = store.get(SESSION_COOKIE_NAME)?.value;
   const payload = verifySessionToken(token);
   if (!payload) return null;
-  return loadUserById(payload.uid);
+  return await loadUserById(payload.uid);
 }
 
 export function sessionCookieOptions(maxAge = TOKEN_TTL_SECONDS) {
